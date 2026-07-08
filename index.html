@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>マイ避難カード</title>
+  
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+  <script type="module">
+    import { initializeApp }
+      from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getAuth, signOut, onAuthStateChanged,
+             GoogleAuthProvider, signInWithPopup }
+      from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot }
+      from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey:            "AIzaSyCKd2NSC_EBvZiELMZg2pBA9KNkHUEfWIs",
+      authDomain:        "bousai-card.firebaseapp.com",
+      projectId:         "bousai-card",
+      storageBucket:     "bousai-card.firebasestorage.app",
+      messagingSenderId: "1029270105916",
+      appId:             "1:1029270105916:web:c34b021fcf7aea764c3839",
+      measurementId:     "G-4P9Q8NPXHH"
+    };
+
+    const app  = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db   = getFirestore(app);
+
+    window._fb = {
+      auth, db, doc, setDoc, getDoc, onSnapshot,
+      GoogleAuthProvider, signInWithPopup,
+      signOut, onAuthStateChanged
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #FFF9E6; font-family: 'M PLUS Rounded 1c', 'Noto Sans JP', sans-serif; }
+    #app { background: #FFF9E6; min-height: 100vh; max-width: 480px; margin: 0 auto; padding-bottom: 40px; }
+
+    .header { background: #F5C800; padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 3px solid #E0A800; }
+    .header-icon { width: 34px; height: 34px; background: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
+    .header-titles { flex: 1; }
+    .header-title { font-size: 17px; font-weight: 700; color: #2c2c00; }
+    .header-sub   { font-size: 10px; color: #5a4a00; }
+
+    .auth-btn {
+      background: #fff; border: 1.5px solid #E0A800; border-radius: 8px;
+      padding: 5px 11px; font-size: 11px; font-weight: 700; color: #2c2c00;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0; line-height: 1.4; text-align: center;
+    }
+    .auth-btn:active { background: #FFF9C0; }
+    .auth-btn.loggedin { background: #2c2c00; color: #F5C800; border-color: #2c2c00; }
+
+    /* グループ同期中バッジ（ヘッダー下） */
+    .group-banner {
+      background: #e8f5e9; border-bottom: 1.5px solid #81c784;
+      padding: 6px 14px; display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: #2e7d32; font-weight: 600;
+    }
+    .group-banner-id {
+      font-family: monospace; font-size: 11px; background: #c8e6c9;
+      border-radius: 4px; padding: 1px 7px; color: #1b5e20;
+    }
+
+    .sync-banner {
+      background: #fff8e1; border-bottom: 1.5px solid #F5C800;
+      padding: 8px 14px; display: flex; align-items: center; gap: 10px;
+      font-size: 12px; color: #5a4a00;
+    }
+    .sync-banner-link {
+      margin-left: auto; background: #F5C800; border: none; border-radius: 6px;
+      padding: 5px 12px; font-size: 11px; font-weight: 700; color: #2c2c00;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+
+    .tabs { display: flex; background: #F5C800; border-bottom: 2px solid #E0A800; position: sticky; top: 0; z-index: 10; }
+    .tab { flex: 1; padding: 11px 2px; text-align: center; font-size: 11px; font-weight: 600; color: #5a4a00; cursor: pointer; border: none; background: transparent; transition: background 0.15s; white-space: nowrap; }
+    .tab.active { background: #FFF9E6; color: #2c2c00; border-top: 3px solid #E65C00; margin-top: -1px; }
+    .tab.hazard { color: #0a5a8a; }
+
+    .content { padding: 12px; }
+
+    .total-progress { background: #F5C800; margin-bottom: 12px; border-radius: 10px; padding: 12px 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .total-label { font-size: 12px; color: #5a4a00; font-weight: 600; }
+    .total-num { font-size: 26px; font-weight: 800; color: #2c2c00; line-height: 1.1; }
+    .total-bar-wrap { background: #E0A800; border-radius: 4px; height: 10px; margin-top: 6px; overflow: hidden; }
+    .total-bar-fill { background: #fff; height: 100%; border-radius: 4px; transition: width 0.4s; }
+
+    .section { background: #fff; border-radius: 10px; border: 1.5px solid #F5C800; margin-bottom: 12px; overflow: hidden; }
+    .section-header { background: #F5C800; padding: 10px 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .section-title { font-size: 14px; font-weight: 700; color: #2c2c00; flex: 1; }
+    .section-count { font-size: 11px; background: #fff; color: #5a4a00; border-radius: 10px; padding: 2px 8px; font-weight: 600; }
+    .section-chevron { font-size: 12px; color: #5a4a00; transition: transform 0.2s; }
+    .section-chevron.open { transform: rotate(180deg); }
+
+    .items { padding: 4px 0; }
+    .item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 0.5px solid #F5F0D0; cursor: pointer; }
+    .item:last-child { border-bottom: none; }
+    .checkbox { width: 22px; height: 22px; border-radius: 5px; border: 2px solid #F5C800; background: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .checkbox.checked { background: #F5C800; border-color: #E0A800; }
+    .checkmark { width: 12px; height: 8px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: rotate(-45deg) translateY(-2px); display: none; }
+    .checkbox.checked .checkmark { display: block; }
+    .item-text { font-size: 13px; color: #2c2c00; flex: 1; }
+    .item-text.checked { text-decoration: line-through; color: #aaa; }
+    .item-note { font-size: 11px; color: #888; display: block; }
+
+    /* ── 備蓄品ブロック ── */
+    .stock-block { background: #FFFDE8; border-top: 1px dashed #E0C800; padding: 10px 12px 12px; }
+    .stock-block-label { font-size: 11px; font-weight: 700; color: #7a6200; margin-bottom: 8px; display: flex; align-items: center; gap: 4px; }
+    .stock-add-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .stock-input { flex: 2; min-width: 120px; font-size: 13px; border: 1.5px solid #E0C800; border-radius: 7px; padding: 7px 9px; background: #fff; outline: none; font-family: inherit; }
+    .stock-input:focus { border-color: #F5C800; }
+    .stock-exp-input { flex: 1.4; min-width: 110px; font-size: 12px; border: 1.5px solid #E0C800; border-radius: 7px; padding: 7px 6px; background: #fff; outline: none; font-family: inherit; color: #555; }
+    .stock-exp-input:focus { border-color: #F5C800; }
+    .stock-add-btn { background: #F5C800; border: none; border-radius: 7px; padding: 7px 12px; font-size: 13px; font-weight: 700; color: #2c2c00; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .stock-add-btn:active { background: #E0A800; }
+    .stock-list { margin-top: 4px; }
+    .stock-item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 0.5px solid #F0E890; cursor: pointer; }
+    .stock-item:last-child { border-bottom: none; }
+    .stock-name { font-size: 13px; color: #2c2c00; flex: 1; line-height: 1.3; }
+    .stock-name.checked { text-decoration: line-through; color: #bbb; }
+    .stock-exp-badge { font-size: 10px; padding: 1px 7px; border-radius: 10px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+    .stock-exp-badge.ok     { background: #d4f0c0; color: #2d6a00; }
+    .stock-exp-badge.warn   { background: #ffe8b0; color: #8a5000; }
+    .stock-exp-badge.danger { background: #ffd0d0; color: #8a0000; }
+    .stock-exp-badge.nodate { background: #eee;    color: #888; }
+    .stock-delete-btn { background: none; border: none; color: #ccc; font-size: 15px; cursor: pointer; padding: 3px 4px; flex-shrink: 0; line-height: 1; }
+    .stock-delete-btn:active { color: #c00; }
+
+    /* ── 独自項目ブロック ── */
+    .custom-block { background: #F8FFF0; border-top: 1px dashed #B8E090; padding: 8px 12px 10px; }
+    .custom-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 0.5px solid #E8F0D0; cursor: pointer; }
+    .custom-item:last-child { border-bottom: none; }
+    .custom-item-text { font-size: 13px; color: #2c2c00; flex: 1; }
+    .custom-item-text.checked { text-decoration: line-through; color: #aaa; }
+    .custom-delete-btn { background: none; border: none; color: #ccc; font-size: 15px; cursor: pointer; padding: 3px 4px; flex-shrink: 0; line-height: 1; }
+    .custom-delete-btn:active { color: #c00; }
+    .custom-add-row { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+    .custom-input { flex: 1; font-size: 13px; border: 1.5px solid #B8E090; border-radius: 7px; padding: 7px 9px; background: #fff; outline: none; font-family: inherit; color: #2c2c00; }
+    .custom-input:focus { border-color: #7ac832; }
+    .custom-input::placeholder { color: #bbb; }
+    .custom-add-btn { background: #7ac832; border: none; border-radius: 7px; padding: 7px 12px; font-size: 13px; font-weight: 700; color: #fff; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .custom-add-btn:active { background: #5fa020; }
+    .custom-block-label { font-size: 10px; font-weight: 700; color: #5a8a20; margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+
+    /* ── 避難情報 ── */
+    .info-edit-btn { background: #F5C800; border: none; border-radius: 4px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: auto; }
+    .info-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-bottom: 1px solid #F5F0D0; }
+    .info-card:last-child { border-bottom: none; }
+    .info-card-icon { font-size: 20px; width: 30px; text-align: center; }
+    .info-card-content { flex: 1; }
+    .info-card-label { font-size: 11px; color: #888; margin-bottom: 2px; }
+    .info-card-value { font-size: 14px; font-weight: 600; color: #2c2c00; }
+    .info-image-card { background: #fff; border-radius: 10px; border: 1.5px solid #F5C800; margin-top: 12px; overflow: hidden; }
+    .info-image-header { background: #F5C800; padding: 8px 12px; font-size: 13px; font-weight: 700; color: #2c2c00; display: flex; align-items: center; gap: 6px; }
+    .info-image-body { padding: 10px 12px 12px; }
+    .info-image-body img { width: 100%; max-width: 100%; border-radius: 6px; display: block; border: 1px solid #eee; }
+    .info-image-caption { font-size: 11px; color: #888; margin-top: 6px; text-align: center; }
+
+    /* ── モーダル共通 ── */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+    .modal { background: #fff; border-radius: 16px; padding: 22px 20px; width: 100%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
+    .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 16px; text-align: center; color: #2c2c00; }
+    .form-group { margin-bottom: 13px; }
+    .form-label { display: block; font-size: 12px; color: #666; margin-bottom: 4px; font-weight: 600; }
+    .form-input { width: 100%; border: 1.5px solid #ddd; border-radius: 8px; padding: 10px; font-size: 14px; outline: none; transition: border-color 0.2s; font-family: inherit; }
+    .form-input:focus { border-color: #F5C800; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .btn { flex: 1; padding: 12px; border-radius: 8px; font-size: 14px; font-weight: 700; border: none; cursor: pointer; text-align: center; }
+    .btn-primary   { background: #F5C800; color: #2c2c00; }
+    .btn-secondary { background: #f0f0f0; color: #555; }
+    .btn-danger    { background: #FCEBEB; color: #A32D2D; }
+    .btn-green     { background: #4caf50; color: #fff; }
+    .btn-green:active { background: #388e3c; }
+
+    .auth-error { background: #FCEBEB; border: 1px solid #F09595; border-radius: 8px; padding: 8px 12px; font-size: 12px; color: #A32D2D; margin-bottom: 10px; display: none; }
+    .auth-error.show { display: block; }
+
+    .google-btn {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; padding: 13px; border-radius: 8px;
+      border: 1.5px solid #ddd; background: #fff;
+      font-size: 14px; font-weight: 700; color: #3c3c3c;
+      cursor: pointer; margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1); font-family: inherit;
+    }
+    .google-btn:hover { background: #f7f7f7; }
+    .google-btn:active { background: #efefef; }
+    .google-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .mypage-avatar { font-size: 48px; text-align: center; margin-bottom: 8px; }
+    .mypage-email { font-size: 13px; font-weight: 600; color: #2c2c00; text-align: center; margin-bottom: 6px; word-break: break-all; }
+    .mypage-name  { font-size: 15px; font-weight: 700; color: #2c2c00; text-align: center; margin-bottom: 4px; }
+    .mypage-status { font-size: 12px; color: #3B6D11; text-align: center; margin-bottom: 12px; background: #d4f0c0; border-radius: 6px; padding: 5px; }
+
+    /* ══ 家族グループ共有セクション（マイページ内） ══ */
+    .group-section {
+      border: 1.5px solid #81c784; border-radius: 10px;
+      overflow: hidden; margin-bottom: 16px;
+    }
+    .group-section-header {
+      background: #e8f5e9; padding: 9px 12px;
+      font-size: 13px; font-weight: 700; color: #2e7d32;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .group-section-body { padding: 12px; }
+
+    /* グループID表示（コピーしやすい） */
+    .group-id-display {
+      display: flex; align-items: center; gap: 8px;
+      background: #f1f8e9; border: 1px solid #aed581;
+      border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+    }
+    .group-id-text {
+      font-family: monospace; font-size: 15px; font-weight: 700;
+      color: #33691e; flex: 1; letter-spacing: 0.05em;
+      cursor: text; user-select: all;
+    }
+    .group-copy-btn {
+      background: #8bc34a; border: none; border-radius: 6px;
+      padding: 5px 10px; font-size: 11px; font-weight: 700;
+      color: #fff; cursor: pointer; white-space: nowrap;
+    }
+    .group-copy-btn:active { background: #689f38; }
+
+    .group-hint {
+      font-size: 11px; color: #558b2f; margin-bottom: 12px; line-height: 1.6;
+    }
+    .group-divider {
+      border: none; border-top: 1px dashed #c8e6c9; margin: 10px 0;
+    }
+    .group-no-member { font-size: 12px; color: #666; margin-bottom: 10px; line-height: 1.6; }
+
+    /* 参加フォーム */
+    .group-join-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .group-join-input {
+      flex: 1; font-size: 13px; border: 1.5px solid #aed581;
+      border-radius: 7px; padding: 8px 10px; background: #fff;
+      outline: none; font-family: monospace;
+    }
+    .group-join-input:focus { border-color: #8bc34a; }
+    .group-join-input::placeholder { font-family: 'M PLUS Rounded 1c', sans-serif; color: #bbb; font-size: 12px; }
+    .group-join-btn {
+      background: #66bb6a; border: none; border-radius: 7px;
+      padding: 8px 14px; font-size: 13px; font-weight: 700;
+      color: #fff; cursor: pointer; white-space: nowrap;
+    }
+    .group-join-btn:active { background: #43a047; }
+    .group-join-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .group-error { font-size: 11px; color: #c62828; margin-top: 4px; min-height: 16px; }
+
+    .save-toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: #2c2c00; color: #F5C800; font-size: 12px; padding: 8px 20px; border-radius: 20px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 300; white-space: nowrap; }
+    .save-toast.show { opacity: 1; }
+
+    .hidden { display: none !important; }
+
+    .loading-overlay { position: fixed; inset: 0; background: rgba(255,249,230,0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 500; gap: 12px; }
+    .spinner { width: 36px; height: 36px; border: 4px solid #F5C800; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-size: 13px; color: #5a4a00; font-weight: 600; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="spinner"></div>
+    <div class="loading-text">読み込み中...</div>
+  </div>
+
+  <div class="header">
+    <div class="header-icon">🎒</div>
+    <div class="header-titles">
+      <div class="header-title">マイ避難カード</div>
+      <div class="header-sub">豊岡市 防災持ち出しガイド</div>
+    </div>
+    <button class="auth-btn" id="auth-header-btn" onclick="onAuthBtnClick()">ログイン</button>
+  </div>
+
+  <!-- グループ同期中バナー（グループ参加時のみ表示） -->
+  <div class="group-banner hidden" id="group-banner">
+    <span>👪 家族グループ同期中</span>
+    <span class="group-banner-id" id="group-banner-id"></span>
+  </div>
+
+  <!-- 未ログイン時バナー -->
+  <div class="sync-banner" id="sync-banner">
+    <span>☁️ ログインするとデータをクラウドに保存できます</span>
+    <button class="sync-banner-link" onclick="openAuthModal()">ログイン</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('checklist')">チェックリスト</button>
+    <button class="tab" onclick="showTab('info')">避難情報</button>
+    <button class="tab hazard" onclick="showTab('hazard')">🗺️ハザード</button>
+  </div>
+
+  <!-- チェックリスト -->
+  <div id="tab-checklist" class="content">
+    <div class="total-progress">
+      <div class="total-label">全体の準備状況</div>
+      <div class="total-num" id="total-num">0 / 0 品</div>
+      <div class="total-bar-wrap"><div class="total-bar-fill" id="total-bar" style="width:0%"></div></div>
+    </div>
+    <div id="sections-container"></div>
+  </div>
+
+  <!-- 避難情報 -->
+  <div id="tab-info" class="content hidden">
+    <div class="section">
+      <div class="section-header" style="cursor:default">
+        <span class="section-title">🗺️ 避難計画・緊急連絡先</span>
+        <button class="info-edit-btn" onclick="openInfoEditModal()">編集する</button>
+      </div>
+      <div id="info-display"></div>
+    </div>
+    <div class="info-image-card">
+      <div class="info-image-header">📋 避難時の参考情報</div>
+      <div class="info-image-body">
+        <img src="300322583.jpg" alt="避難情報画像" style="max-width:100%;height:auto;"
+             onerror="this.parentElement.innerHTML='<p style=\'font-size:12px;color:#aaa;text-align:center;padding:20px 0;\'>📷 画像ファイルをHTMLと同じフォルダに置いてください</p>'">
+        <div class="info-image-caption">※ index.html と同じフォルダに画像ファイルを配置してください</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ハザードマップ -->
+  <div id="tab-hazard" class="content hidden">
+    <div class="section" style="padding:20px; text-align:center;">
+      <h3 style="font-size:16px; margin-bottom:12px;">豊岡市 防災ハザードマップ</h3>
+      <p style="font-size:13px; color:#666; margin-bottom:20px; line-height:1.6;">
+        地域の洪水・土砂災害・津波リスクを、公式の最新地図で確認しましょう。
+      </p>
+      <a href="https://experience.arcgis.com/experience/55f5ba0ad8ac412198c07eeb8fd762d3" target="_blank"
+         style="display:block; background:#0a5a8a; color:#fff; padding:15px; border-radius:10px; text-decoration:none; font-weight:700;">
+        🔗 外部サイト：ハザードマップを開く
+      </a>
+      <p style="font-size:11px; color:#999; margin-top:10px;">※豊岡市 ArcGIS Experience が別タブで開きます</p>
+    </div>
+  </div>
+
+  <!-- Googleログインモーダル -->
+  <div id="auth-modal" class="modal-overlay hidden">
+    <div class="modal" style="max-width:340px; text-align:center;">
+      <div style="font-size:44px; margin-bottom:8px;">🔥</div>
+      <div class="modal-title">マイ避難カードにログイン</div>
+      <p style="font-size:13px; color:#888; margin:-8px 0 20px; line-height:1.7;">
+        ログインするとデータがクラウドに保存され、<br>複数の端末で引き継げます。
+      </p>
+      <div class="auth-error" id="auth-error"></div>
+      <button class="google-btn" id="google-signin-btn" onclick="doGoogleSignIn()">
+        <svg width="18" height="18" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+        </svg>
+        Googleでログイン
+      </button>
+      <button class="btn btn-secondary" onclick="closeAuthModal()" style="width:100%; padding:11px;">キャンセル</button>
+    </div>
+  </div>
+
+  <!-- マイページモーダル（家族グループ共有設定を含む） -->
+  <div id="mypage-modal" class="modal-overlay hidden">
+    <div class="modal" style="max-width:360px;">
+      <div class="mypage-avatar" id="mypage-avatar">👤</div>
+      <div class="mypage-name"  id="mypage-name">—</div>
+      <div class="mypage-email" id="mypage-email">—</div>
+      <div class="mypage-status" id="mypage-status">☁️ クラウド同期中</div>
+
+      <!-- ★ 家族グループ共有設定 -->
+      <div class="group-section">
+        <div class="group-section-header">👪 家族との共有設定</div>
+        <div class="group-section-body" id="group-section-body">
+          <!-- JSで動的に描画 -->
+        </div>
+      </div>
+
+      <div class="modal-actions" style="flex-direction:column; gap:10px;">
+        <button class="btn btn-secondary" onclick="closeMypageModal()">閉じる</button>
+        <button class="btn btn-danger"    onclick="doSignOut()">ログアウト</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 避難情報編集モーダル -->
+  <div id="info-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-title">避難情報の編集</div>
+      <div class="form-group">
+        <label class="form-label">第一避難場所</label>
+        <input type="text" class="form-input" id="edit-evac1" placeholder="例：○○小学校">
+      </div>
+      <div class="form-group">
+        <label class="form-label">緊急連絡先</label>
+        <input type="text" class="form-input" id="edit-contact" placeholder="例：090-XXXX-XXXX">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ハザードマップ区域のリスク</label>
+        <input type="text" class="form-input" id="edit-hazard-note" placeholder="例：洪水浸水想定（1〜3m）">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeInfoEditModal()">キャンセル</button>
+        <button class="btn btn-primary"   onclick="saveInfoData()">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="save-toast" id="save-toast">💾 保存しました</div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   チェックリストデータ
+═══════════════════════════════════════════════════════════ */
+const SECTIONS = [
+  { id: 'valuable', emoji: '💳', title: '貴重品', items: [
+    { text: '印鑑（認め印・実印）', note: '重要書類用' },
+    { text: '現金（小銭含む）', note: '千円札・小銭多めに' },
+    { text: '預貯金通帳・証書' },
+    { text: '健康保険証（またはコピー）' },
+    { text: '運転免許証・パスポート' },
+    { text: 'マイナンバーカード' },
+    { text: '携帯電話・充電器' },
+  ]},
+  { id: 'evacuation', emoji: '🎒', title: '避難用具', items: [
+    { text: '懐中電灯（電池確認）', note: '予備電池も' },
+    { text: 'ラジオ（手動充電式）' },
+    { text: '非常用笛（ホイッスル）' },
+    { text: 'ヘルメット・防災頭巾' },
+    { text: '軍手・厚手の手袋' },
+    { text: 'レインコート・雨具' },
+    { text: '地図（地域ハザードマップ）' },
+  ]},
+  { id: 'medical', emoji: '🩺', title: '救急・衛生用品', items: [
+    { text: '救急セット（絆創膏・包帯）' },
+    { text: '常備薬・処方薬（数日分）', note: 'お薬手帳も' },
+    { text: 'マスク（複数枚）' },
+    { text: '消毒液・ウェットティッシュ' },
+    { text: 'トイレットペーパー' },
+    { text: '生理用品（必要な方）' },
+    { text: '簡易トイレ（数回分）' },
+  ]},
+  { id: 'clothing', emoji: '👕', title: '衣類・寝具', items: [
+    { text: '下着・靴下（2〜3日分）' },
+    { text: '防寒着・タオル' },
+    { text: 'アルミ保温シート' },
+    { text: '替えの靴（運動靴）' },
+  ]},
+  { id: 'food_check', emoji: '🍱', title: '食料・飲料（3日分目安）', items: [
+    { text: '飲料水（1人1日3L目安）',       stockKey: 'water' },
+    { text: '非常食（アルファ米・保存食）', stockKey: 'food'  },
+    { text: 'カセットコンロ・ガスボンベ' },
+    { text: '食器・割り箸・スプーン' },
+    { text: '缶切り・栓抜き' },
+  ]},
+];
+
+/* ═══════════════════════════════════════════════════════════
+   State
+═══════════════════════════════════════════════════════════ */
+const LS_KEY       = 'bousai-v3-state';
+const LS_GROUP_KEY = 'bousai-groupId';   // ★ グループID保存用
+
+const DEFAULT_STATE = () => ({
+  checks:       {},
+  openSections: { valuable: true },
+  info: {
+    evac1:      '豊岡市立○○小学校',
+    contact:    '家族: 090-XXXX-XXXX',
+    hazardNote: '洪水浸水想定区域（1〜3m）',
+  },
+  stocks:      { water: [], food: [] },
+  customItems: {},
+});
+
+let state                = DEFAULT_STATE();
+let currentUser          = null;
+let currentGroupId       = null;          // ★ 現在所属中のグループID（nullなら個人）
+let unsubscribeFirestore = null;
+let toastTimer           = null;
+
+/* ═══════════════════════════════════════════════════════════
+   Firestoreドキュメント参照
+   グループ所属中 → groups/{groupId}/data/main
+   個人           → users/{uid}/data/main
+═══════════════════════════════════════════════════════════ */
+function getDataDocRef() {
+  const { db, doc } = window._fb;
+  if (currentGroupId) {
+    return doc(db, 'groups', currentGroupId, 'data', 'main');
+  }
+  return doc(db, 'users', currentUser.uid, 'data', 'main');
+}
+
+/* ユーザーのプロフィールドキュメント（グループID保存先） */
+function getUserProfileRef() {
+  const { db, doc } = window._fb;
+  return doc(db, 'users', currentUser.uid, 'profile', 'main');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   永続化
+═══════════════════════════════════════════════════════════ */
+function applyDataToState(data) {
+  if (!data) return;
+  if (data.checks)       state.checks       = data.checks;
+  if (data.openSections) state.openSections  = data.openSections;
+  if (data.info)         state.info          = { ...DEFAULT_STATE().info, ...data.info };
+  if (data.stocks) {
+    state.stocks.water = Array.isArray(data.stocks.water) ? data.stocks.water : [];
+    state.stocks.food  = Array.isArray(data.stocks.food)  ? data.stocks.food  : [];
+  }
+  if (data.customItems && typeof data.customItems === 'object') {
+    state.customItems = data.customItems;
+  }
+}
+
+function loadFromLocal() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) applyDataToState(JSON.parse(raw));
+    // グループIDもローカルに保持
+    currentGroupId = localStorage.getItem(LS_GROUP_KEY) || null;
+  } catch(e) { console.error('Local load failed', e); }
+}
+
+function saveToLocal() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {}
+}
+
+async function saveToCloud() {
+  if (!currentUser || !window._fb) return;
+  try { await window._fb.setDoc(getDataDocRef(), state); }
+  catch(e) { console.error('Cloud save failed', e); }
+}
+
+/* Firestoreリアルタイム購読（参照先を動的に切替） */
+function subscribeFirestore() {
+  if (unsubscribeFirestore) { unsubscribeFirestore(); unsubscribeFirestore = null; }
+  const { onSnapshot } = window._fb;
+  unsubscribeFirestore = onSnapshot(getDataDocRef(), (snap) => {
+    if (snap.exists()) {
+      applyDataToState(snap.data());
+      renderChecklist();
+      renderInfoDisplay();
+    }
+  });
+}
+
+function saveData() {
+  if (currentUser && window._fb) saveToCloud();
+  else saveToLocal();
+  showToast('💾 保存しました');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('save-toast');
+  t.textContent = msg || '💾 保存しました';
+  t.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Firebase 初期化
+═══════════════════════════════════════════════════════════ */
+function initFirebase() {
+  if (!window._fb) { setTimeout(initFirebase, 150); return; }
+
+  state = DEFAULT_STATE();
+  loadFromLocal();
+  renderChecklist();
+  renderInfoDisplay();
+  hideLoading();
+
+  const { auth, onAuthStateChanged } = window._fb;
+  onAuthStateChanged(auth, async (user) => {
+    currentUser = user;
+    updateAuthUI(user);
+
+    if (user) {
+      // ログイン時：Firestoreのプロフィールからグループ情報を読み込む
+      await loadGroupIdFromCloud();
+      subscribeFirestore();
+      updateGroupBanner();
+    } else {
+      if (unsubscribeFirestore) { unsubscribeFirestore(); unsubscribeFirestore = null; }
+      currentGroupId = localStorage.getItem(LS_GROUP_KEY) || null;
+      state = DEFAULT_STATE();
+      loadFromLocal();
+      renderChecklist();
+      renderInfoDisplay();
+      updateGroupBanner();
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ★ グループ管理
+═══════════════════════════════════════════════════════════ */
+
+/** Firestoreのプロフィールからグループ情報を取得 */
+async function loadGroupIdFromCloud() {
+  if (!currentUser || !window._fb) return;
+  try {
+    const snap = await window._fb.getDoc(getUserProfileRef());
+    if (snap.exists() && snap.data().groupId) {
+      currentGroupId = snap.data().groupId;
+    } else {
+      currentGroupId = null;
+    }
+    // ローカルにも反映
+    if (currentGroupId) {
+      localStorage.setItem(LS_GROUP_KEY, currentGroupId);
+    } else {
+      localStorage.removeItem(LS_GROUP_KEY);
+    }
+  } catch(e) {
+    console.error('loadGroupId failed', e);
+  }
+}
+
+/** グループIDをFirestoreプロフィールに保存 */
+async function saveGroupIdToCloud(groupId) {
+  if (!currentUser || !window._fb) return;
+  try {
+    await window._fb.setDoc(getUserProfileRef(), { groupId: groupId || null }, { merge: true });
+  } catch(e) {
+    console.error('saveGroupId failed', e);
+    throw e;
+  }
+}
+
+/** ランダムなグループIDを生成 */
+function generateGroupId() {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let id = 'fam-';
+  for (let i = 0; i < 8; i++) {
+    id += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return id;
+}
+
+/** グループを新規作成してそのまま参加 */
+async function createGroup() {
+  if (!currentUser) return;
+  const btn = document.getElementById('group-create-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '作成中...'; }
+  try {
+    const newId = generateGroupId();
+    // グループのデータドキュメントに現在のstateを書き込んでからプロフィールを更新
+    currentGroupId = newId;
+    await saveGroupIdToCloud(newId);
+    await saveToCloud(); // 現在のデータをグループに書き込む
+    localStorage.setItem(LS_GROUP_KEY, newId);
+    updateGroupBanner();
+    subscribeFirestore();
+    renderGroupSectionBody();
+    showToast('👪 グループを作成しました！');
+  } catch(e) {
+    console.error('createGroup failed', e);
+    currentGroupId = null;
+    showToast('⚠️ グループ作成に失敗しました');
+    if (btn) { btn.disabled = false; btn.textContent = '新しく家族グループを作成'; }
+  }
+}
+
+/** 既存グループに参加 */
+async function joinGroup() {
+  const input = document.getElementById('group-join-input');
+  const errEl = document.getElementById('group-join-error');
+  const btn   = document.getElementById('group-join-btn');
+  const groupId = (input ? input.value.trim() : '').toLowerCase();
+
+  if (errEl) errEl.textContent = '';
+  if (!groupId) {
+    if (errEl) errEl.textContent = 'グループIDを入力してください';
+    return;
+  }
+  if (!groupId.startsWith('fam-') || groupId.length < 8) {
+    if (errEl) errEl.textContent = '有効なグループIDを入力してください（例: fam-xxxxxxxx）';
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.textContent = '確認中...'; }
+  try {
+    // グループのデータが存在するか確認
+    const { db, doc, getDoc } = window._fb;
+    const groupDataRef = doc(db, 'groups', groupId, 'data', 'main');
+    const snap = await getDoc(groupDataRef);
+    if (!snap.exists()) {
+      if (errEl) errEl.textContent = 'そのグループIDは存在しません。IDを確認してください。';
+      if (btn) { btn.disabled = false; btn.textContent = '参加'; }
+      return;
+    }
+    // 参加処理
+    currentGroupId = groupId;
+    await saveGroupIdToCloud(groupId);
+    localStorage.setItem(LS_GROUP_KEY, groupId);
+    updateGroupBanner();
+    subscribeFirestore(); // 参照先をグループに切替
+    renderGroupSectionBody();
+    showToast('👪 グループに参加しました！');
+    if (input) input.value = '';
+  } catch(e) {
+    console.error('joinGroup failed', e);
+    if (errEl) errEl.textContent = '参加に失敗しました。もう一度お試しください。';
+    if (btn) { btn.disabled = false; btn.textContent = '参加'; }
+  }
+}
+
+/** グループを離脱 */
+async function leaveGroup() {
+  if (!currentUser || !currentGroupId) return;
+  if (!confirm('グループを離脱しますか？\n離脱後は個人のデータに戻ります。')) return;
+  try {
+    currentGroupId = null;
+    await saveGroupIdToCloud(null);
+    localStorage.removeItem(LS_GROUP_KEY);
+    updateGroupBanner();
+    // 個人スペースのデータを再購読
+    subscribeFirestore();
+    renderGroupSectionBody();
+    showToast('グループを離脱しました');
+  } catch(e) {
+    console.error('leaveGroup failed', e);
+    showToast('⚠️ 離脱に失敗しました');
+  }
+}
+
+/** グループバナー（ヘッダー下）を更新 */
+function updateGroupBanner() {
+  const banner   = document.getElementById('group-banner');
+  const bannerIdEl = document.getElementById('group-banner-id');
+  if (currentUser && currentGroupId) {
+    banner.classList.remove('hidden');
+    if (bannerIdEl) bannerIdEl.textContent = currentGroupId;
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+/** グループIDをクリップボードにコピー */
+async function copyGroupId() {
+  if (!currentGroupId) return;
+  try {
+    await navigator.clipboard.writeText(currentGroupId);
+    showToast('📋 グループIDをコピーしました');
+  } catch(e) {
+    // フォールバック（select）
+    const el = document.getElementById('group-id-text');
+    if (el) {
+      const range = document.createRange();
+      range.selectNode(el);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    }
+    showToast('長押しでコピーしてください');
+  }
+}
+
+/** マイページ内のグループ設定エリアを描画 */
+function renderGroupSectionBody() {
+  const body = document.getElementById('group-section-body');
+  if (!body) return;
+
+  if (currentGroupId) {
+    /* ── グループ所属中の表示 ── */
+    body.innerHTML = `
+      <p class="group-hint">
+        以下のIDを家族に伝えると、同じデータをリアルタイムで共有できます。
+      </p>
+      <div class="group-id-display">
+        <div class="group-id-text" id="group-id-text" title="タップして選択">${escHtml(currentGroupId)}</div>
+        <button class="group-copy-btn" onclick="copyGroupId()">コピー</button>
+      </div>
+      <p class="group-hint" style="color:#888;">
+        ※ テキストを長押しして選択コピーもできます
+      </p>
+      <hr class="group-divider">
+      <button class="btn btn-danger" style="width:100%;padding:10px;"
+              onclick="leaveGroup()">グループを離脱する</button>
+    `;
+  } else {
+    /* ── 未所属の表示 ── */
+    body.innerHTML = `
+      <p class="group-no-member">
+        家族グループを作成すると、同じグループのメンバー全員のチェックリストがリアルタイムで同期されます。
+      </p>
+      <button class="btn btn-green" style="width:100%;padding:11px;margin-bottom:12px;"
+              id="group-create-btn" onclick="createGroup()">
+        ＋ 新しく家族グループを作成
+      </button>
+      <hr class="group-divider">
+      <p style="font-size:12px;color:#666;margin-bottom:8px;font-weight:600;">既存のグループに参加</p>
+      <div class="group-join-row">
+        <input class="group-join-input" id="group-join-input"
+               type="text" placeholder="グループID（例: fam-xxxxxxxx）"
+               onkeydown="if(event.key==='Enter') joinGroup()">
+        <button class="group-join-btn" id="group-join-btn" onclick="joinGroup()">参加</button>
+      </div>
+      <div class="group-error" id="group-join-error"></div>
+    `;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   認証UI
+═══════════════════════════════════════════════════════════ */
+function updateAuthUI(user) {
+  const btn    = document.getElementById('auth-header-btn');
+  const banner = document.getElementById('sync-banner');
+  if (user) {
+    btn.textContent = '👤 マイページ';
+    btn.classList.add('loggedin');
+    banner.classList.add('hidden');
+  } else {
+    btn.textContent = 'ログイン';
+    btn.classList.remove('loggedin');
+    banner.classList.remove('hidden');
+  }
+}
+
+function onAuthBtnClick() {
+  if (currentUser) openMypageModal(); else openAuthModal();
+}
+
+function openAuthModal()  { clearAuthError(); document.getElementById('auth-modal').classList.remove('hidden'); }
+function closeAuthModal() { document.getElementById('auth-modal').classList.add('hidden'); }
+
+function clearAuthError() {
+  const el = document.getElementById('auth-error');
+  el.textContent = ''; el.classList.remove('show');
+}
+function showAuthError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg; el.classList.add('show');
+}
+
+async function doGoogleSignIn() {
+  if (!window._fb) return;
+  clearAuthError();
+  const btn = document.getElementById('google-signin-btn');
+  btn.disabled = true; btn.textContent = '処理中...';
+  try {
+    const { auth, GoogleAuthProvider, signInWithPopup, getDoc } = window._fb;
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account', hl: 'ja' });
+    await signInWithPopup(auth, provider);
+    // 個人データが未存在なら現在のデータを書き込む（新規ユーザー対応）
+    const snap = await getDoc(getDataDocRef());
+    if (!snap.exists()) await saveToCloud();
+    closeAuthModal();
+  } catch(e) {
+    const msgs = {
+      'auth/popup-closed-by-user':                    'ログインがキャンセルされました',
+      'auth/popup-blocked':                           'ポップアップがブロックされました。ブラウザの設定を確認してください',
+      'auth/cancelled-popup-request':                 'ログインがキャンセルされました',
+      'auth/account-exists-with-different-credential':'このメールアドレスは別の方法で登録されています',
+      'auth/network-request-failed':                  'ネットワークエラーが発生しました。通信状態を確認してください',
+    };
+    showAuthError(msgs[e.code] || 'ログインに失敗しました（' + e.code + '）');
+    console.error('Google sign-in error:', e);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>Googleでログイン`;
+  }
+}
+
+function openMypageModal() {
+  if (!currentUser) return;
+  document.getElementById('mypage-name').textContent  = currentUser.displayName || 'ユーザー';
+  document.getElementById('mypage-email').textContent = currentUser.email || '—';
+  const statusEl = document.getElementById('mypage-status');
+  if (currentGroupId) {
+    statusEl.textContent = '👪 家族グループ同期中';
+    statusEl.style.background = '#c8e6c9';
+    statusEl.style.color = '#1b5e20';
+  } else {
+    statusEl.textContent = '☁️ 個人クラウド同期中';
+    statusEl.style.background = '#d4f0c0';
+    statusEl.style.color = '#3B6D11';
+  }
+  const avatarEl = document.getElementById('mypage-avatar');
+  if (currentUser.photoURL) {
+    avatarEl.innerHTML = `<img src="${currentUser.photoURL}" alt="avatar"
+      style="width:56px;height:56px;border-radius:50%;object-fit:cover;margin:0 auto;display:block;">`;
+  } else {
+    avatarEl.textContent = '👤';
+  }
+  renderGroupSectionBody();
+  document.getElementById('mypage-modal').classList.remove('hidden');
+}
+function closeMypageModal() { document.getElementById('mypage-modal').classList.add('hidden'); }
+
+async function doSignOut() {
+  if (!window._fb) return;
+  try {
+    await window._fb.signOut(window._fb.auth);
+    currentGroupId = null;
+    closeMypageModal();
+    updateGroupBanner();
+    showToast('ログアウトしました');
+  } catch(e) { console.error('Sign out error:', e); }
+}
+
+function hideLoading() { document.getElementById('loading-overlay').classList.add('hidden'); }
+
+/* ═══════════════════════════════════════════════════════════
+   チェックリスト描画
+═══════════════════════════════════════════════════════════ */
+function renderChecklist() {
+  const container = document.getElementById('sections-container');
+  let total = 0, checkedCount = 0;
+
+  SECTIONS.forEach(s => {
+    s.items.forEach(i => { total++; if (state.checks[s.id + '_' + i.text]) checkedCount++; });
+  });
+  ['water', 'food'].forEach(key => {
+    state.stocks[key].forEach(st => { total++; if (st.checked) checkedCount++; });
+  });
+  SECTIONS.forEach(s => {
+    (state.customItems[s.id] || []).forEach(c => { total++; if (c.checked) checkedCount++; });
+  });
+
+  document.getElementById('total-num').textContent = `${checkedCount} / ${total} 品`;
+  document.getElementById('total-bar').style.width = `${total > 0 ? (checkedCount / total) * 100 : 0}%`;
+
+  container.innerHTML = SECTIONS.map(s => {
+    const isOpen   = state.openSections[s.id] !== false;
+    let sTotal     = s.items.length;
+    let sChecked   = s.items.filter(i => state.checks[s.id + '_' + i.text]).length;
+    s.items.forEach(i => {
+      if (i.stockKey) {
+        const stocks = state.stocks[i.stockKey] || [];
+        sTotal   += stocks.length;
+        sChecked += stocks.filter(st => st.checked).length;
+      }
+    });
+    const customs = state.customItems[s.id] || [];
+    sTotal   += customs.length;
+    sChecked += customs.filter(c => c.checked).length;
+
+    return `
+      <div class="section">
+        <div class="section-header" onclick="toggleSection('${s.id}')">
+          <span class="section-title">${s.emoji} ${s.title}</span>
+          <span class="section-count">${sChecked}/${sTotal}</span>
+          <span class="section-chevron ${isOpen ? 'open' : ''}">▼</span>
+        </div>
+        <div class="items ${isOpen ? '' : 'hidden'}">
+          ${s.items.map(i => renderItem(s.id, i)).join('')}
+          ${renderCustomBlock(s.id)}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderItem(sectionId, item) {
+  const key       = sectionId + '_' + item.text;
+  const isChecked = !!state.checks[key];
+  const mainRow   = `
+    <div class="item" onclick="toggleCheck('${key}')">
+      <div class="checkbox ${isChecked ? 'checked' : ''}"><div class="checkmark"></div></div>
+      <div class="item-text ${isChecked ? 'checked' : ''}">
+        ${item.text}
+        ${item.note ? `<span class="item-note">${item.note}</span>` : ''}
+      </div>
+    </div>`;
+  if (!item.stockKey) return mainRow;
+
+  const stockKey   = item.stockKey;
+  const stocks     = state.stocks[stockKey] || [];
+  const blockTitle = stockKey === 'water' ? '💧 飲料水の備蓄リスト' : '🥫 非常食の備蓄リスト';
+  const stockRows  = stocks.map((st, idx) => `
+    <div class="stock-item" onclick="toggleStock('${stockKey}', ${idx})">
+      <div class="checkbox ${st.checked ? 'checked' : ''}" style="width:18px;height:18px;border-radius:4px;flex-shrink:0;">
+        <div class="checkmark"></div>
+      </div>
+      <div class="stock-name ${st.checked ? 'checked' : ''}">${escHtml(st.name)}</div>
+      ${expBadge(st.exp)}
+      <button class="stock-delete-btn" onclick="deleteStock(event,'${stockKey}',${idx})">✕</button>
+    </div>`).join('');
+
+  return mainRow + `
+    <div class="stock-block" id="stock-block-${stockKey}">
+      <div class="stock-block-label">${blockTitle}</div>
+      <div class="stock-add-row">
+        <input class="stock-input"     id="stock-input-${stockKey}" type="text" placeholder="商品名・数量など"
+               onkeydown="stockEnter(event,'${stockKey}')">
+        <input class="stock-exp-input" id="stock-exp-${stockKey}"   type="date" title="賞味期限（任意）">
+        <button class="stock-add-btn" onclick="addStock('${stockKey}')">追加</button>
+      </div>
+      <div class="stock-list" id="stock-list-${stockKey}">${stockRows}</div>
+    </div>`;
+}
+
+function renderCustomBlock(sectionId) {
+  const customs = state.customItems[sectionId] || [];
+  const rows = customs.map((c, idx) => `
+    <div class="custom-item" onclick="toggleCustomItem('${sectionId}', ${idx})">
+      <div class="checkbox ${c.checked ? 'checked' : ''}"><div class="checkmark"></div></div>
+      <div class="custom-item-text ${c.checked ? 'checked' : ''}">${escHtml(c.text)}</div>
+      <button class="custom-delete-btn" onclick="deleteCustomItem(event,'${sectionId}',${idx})" title="削除">✕</button>
+    </div>`).join('');
+
+  return `
+    <div class="custom-block">
+      <div class="custom-block-label">✏️ 独自の項目</div>
+      ${rows}
+      <div class="custom-add-row">
+        <input class="custom-input" id="custom-input-${sectionId}" type="text"
+               placeholder="例：ペットのドッグフード" onkeydown="customEnter(event,'${sectionId}')">
+        <button class="custom-add-btn" onclick="addCustomItem('${sectionId}')">＋追加</button>
+      </div>
+    </div>`;
+}
+
+/* ─ ユーティリティ ─ */
+function expBadge(exp) {
+  if (!exp) return `<span class="stock-exp-badge nodate">期限未設定</span>`;
+  const diff  = Math.ceil((new Date(exp) - new Date()) / 86400000);
+  const label = fmtDate(exp);
+  if (diff < 0)  return `<span class="stock-exp-badge danger">期限切れ ${label}</span>`;
+  if (diff < 30) return `<span class="stock-exp-badge warn">残${diff}日 ${label}</span>`;
+  return `<span class="stock-exp-badge ok">${label}</span>`;
+}
+function fmtDate(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()}`;
+}
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ─ チェック操作 ─ */
+function toggleCheck(key) {
+  state.checks[key] = !state.checks[key];
+  saveData(); renderChecklist();
+}
+function toggleSection(id) {
+  state.openSections[id] = !(state.openSections[id] !== false);
+  saveData(); renderChecklist();
+}
+
+/* ─ 備蓄品操作 ─ */
+function addStock(stockKey) {
+  const nameEl = document.getElementById('stock-input-' + stockKey);
+  const expEl  = document.getElementById('stock-exp-'   + stockKey);
+  const name   = (nameEl ? nameEl.value : '').trim();
+  if (!name) { if (nameEl) nameEl.focus(); return; }
+  const exp = expEl ? expEl.value : '';
+  const id  = Date.now() + '_' + Math.random().toString(36).slice(2,6);
+  state.stocks[stockKey].push({ id, name, exp, checked: false });
+  saveData(); renderChecklist();
+  const ni = document.getElementById('stock-input-' + stockKey);
+  const ei = document.getElementById('stock-exp-'   + stockKey);
+  if (ni) { ni.value = ''; ni.focus(); }
+  if (ei) ei.value = '';
+}
+function stockEnter(event, stockKey) { if (event.key === 'Enter') addStock(stockKey); }
+function toggleStock(stockKey, idx) {
+  state.stocks[stockKey][idx].checked = !state.stocks[stockKey][idx].checked;
+  saveData(); renderChecklist();
+}
+function deleteStock(event, stockKey, idx) {
+  event.stopPropagation();
+  state.stocks[stockKey].splice(idx, 1);
+  saveData(); renderChecklist();
+}
+
+/* ─ 独自項目操作 ─ */
+function addCustomItem(sectionId) {
+  const input = document.getElementById('custom-input-' + sectionId);
+  const text  = (input ? input.value : '').trim();
+  if (!text) { if (input) input.focus(); return; }
+  if (!state.customItems[sectionId]) state.customItems[sectionId] = [];
+  const id = Date.now() + '_' + Math.random().toString(36).slice(2,6);
+  state.customItems[sectionId].push({ id, text, checked: false });
+  saveData(); renderChecklist();
+  const ni = document.getElementById('custom-input-' + sectionId);
+  if (ni) { ni.value = ''; ni.focus(); }
+}
+function customEnter(event, sectionId) { if (event.key === 'Enter') addCustomItem(sectionId); }
+function toggleCustomItem(sectionId, idx) {
+  if (!state.customItems[sectionId]) return;
+  state.customItems[sectionId][idx].checked = !state.customItems[sectionId][idx].checked;
+  saveData(); renderChecklist();
+}
+function deleteCustomItem(event, sectionId, idx) {
+  event.stopPropagation();
+  if (!state.customItems[sectionId]) return;
+  state.customItems[sectionId].splice(idx, 1);
+  saveData(); renderChecklist();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   避難情報タブ
+═══════════════════════════════════════════════════════════ */
+function renderInfoDisplay() {
+  document.getElementById('info-display').innerHTML = `
+    <div class="info-card">
+      <div class="info-card-icon">🏫</div>
+      <div class="info-card-content">
+        <div class="info-card-label">第一避難場所</div>
+        <div class="info-card-value">${escHtml(state.info.evac1)}</div>
+      </div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-icon">📞</div>
+      <div class="info-card-content">
+        <div class="info-card-label">緊急連絡先</div>
+        <div class="info-card-value">${escHtml(state.info.contact)}</div>
+      </div>
+    </div>
+    <div class="info-card">
+      <div class="info-card-icon">🌊</div>
+      <div class="info-card-content">
+        <div class="info-card-label">ハザードリスクメモ</div>
+        <div class="info-card-value">${escHtml(state.info.hazardNote)}</div>
+      </div>
+    </div>`;
+}
+function openInfoEditModal() {
+  document.getElementById('edit-evac1').value       = state.info.evac1;
+  document.getElementById('edit-contact').value     = state.info.contact;
+  document.getElementById('edit-hazard-note').value = state.info.hazardNote;
+  document.getElementById('info-modal').classList.remove('hidden');
+}
+function closeInfoEditModal() { document.getElementById('info-modal').classList.add('hidden'); }
+function saveInfoData() {
+  state.info.evac1      = document.getElementById('edit-evac1').value.trim()       || '未設定';
+  state.info.contact    = document.getElementById('edit-contact').value.trim()     || '未設定';
+  state.info.hazardNote = document.getElementById('edit-hazard-note').value.trim() || '未設定';
+  saveData(); renderInfoDisplay(); closeInfoEditModal();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   タブ切替
+═══════════════════════════════════════════════════════════ */
+function showTab(id) {
+  ['checklist','info','hazard'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== id);
+  });
+  document.querySelectorAll('.tab').forEach(btn => {
+    const attr = btn.getAttribute('onclick') || '';
+    btn.classList.toggle('active', attr.includes("'" + id + "'"));
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   起動
+═══════════════════════════════════════════════════════════ */
+window.addEventListener('load', () => { initFirebase(); });
+</script>
+</body>
+</html>
